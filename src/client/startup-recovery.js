@@ -67,11 +67,14 @@ export function watchEntryFailure(doc=document){
       if(paths.length){
         repair=new AbortController();
         const timeout=win.setTimeout(()=>repair.abort(),5000);
-        Promise.allSettled(paths.map(async path=>{
+        // Some WebViews never settle fetch or the body after an abort.
+        const cancelled=new Promise(resolve=>repair.signal.addEventListener('abort',()=>resolve(),{once:true}));
+        const files=Promise.allSettled(paths.map(async path=>{
           const response=await win.fetch(path,{cache:'reload',mode:'same-origin',credentials:'omit',
             redirect:'error',signal:repair.signal});
           if(response.ok)await response.arrayBuffer();
-        })).then(()=>{win.clearTimeout(timeout);retry();});
+        }));
+        Promise.race([files,cancelled]).then(()=>{win.clearTimeout(timeout);retry();});
         return;
       }
     }

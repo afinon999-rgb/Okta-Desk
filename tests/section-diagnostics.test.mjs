@@ -349,3 +349,94 @@ test('only mapped runtime frames are sent, with distinct positions, no rejection
   for(const mark of [privateMarker,'fixture-A','demo.test',chunk])assert(!JSON.stringify(packet).includes(mark));
   bindDiagnostics('fest','fixture-A');emit(location.origin+main,6);await tick(31000);assert.equal(requests.length,1);
 });
+
+test('182: network change and concurrent success stay with the failing operation, not a person',async t=>{
+  const {navigator,window,tick,requests}=browser(t);
+  const chat=watchRead('thread?id='+privateMarker);
+  window.dispatchEvent(new Event('offline'));
+  navigator.connection.type='wifi';
+  const peer=watchRead('state');peer.headers(200);peer.end();
+  chat.end({code:'chat_timeout'});
+  await tick(1000);
+  const [event]=requests[0].body.events;
+  assert.deepEqual(event,['thread','headers','deadline',0,0,'wifi','android',0,-1,'cellular',1,1]);
+  assert(validSectionEvent(event));
+  for(const [index,value] of [[9,privateMarker],[10,2],[11,'1'],[6,'server'],[1,'render']])assert(!validSectionEvent(event.with(index,value)));
+  assert(!validSectionEvent([...event,0]));
+  assert(!JSON.stringify(requests).includes(privateMarker));
+  const other=watchRead('state');other.end(Error());await tick(31000);
+  assert.equal(requests[1].body.events[0].length,9);
+});
+test('182: the same metadata error on a different network is observable and session-bound',async t=>{
+  const {watchCheck}=await import('../src/client/section-diagnostics.js');
+  const {navigator,tick,requests}=browser(t);
+  navigator.connection.type='wifi';
+  watchCheck('webUpdate')('network');watchCheck('webUpdate')('network');
+  navigator.connection.type='cellular';
+  watchCheck('webUpdate')('network');
+  const late=watchCheck('apkUpdate');navigator.connection.type='wifi';
+  late('deadline');
+  await tick(1000);
+  const rows=requests[0].body.events;
+  assert.deepEqual(rows.map(x=>x[5]),['wifi','cellular','wifi']);
+  assert.deepEqual(rows[2].slice(9),['cellular',0,0]);
+  assert(rows.every(validSectionEvent));
+  const next=watchCheck('webUpdate');bindDiagnostics('brew','fixture-B');next('deadline');
+  await tick(32000);assert.equal(requests.length,1);
+});
+test('182: HTTP errors on a write keep the response code without retrying the submission',async t=>{
+  const {tick,requests,fetch}=browser(t);let writes=0;
+  setClientWorkspace('brew','fixture-A');
+  globalThis.fetch=async(path,options)=>path.startsWith('/api/message?')?
+    new Response(privateMarker,{status:[503,401,403][writes++]}):fetch(path,options);
+  for(let n=0;n<3;n++)await assert.rejects(api('message?topic='+privateMarker,{body:privateMarker}));
+  await tick(1200);await tick(60000);
+  assert.equal(writes,3);assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].body.events.map(r=>r.slice(1,4)),[['write','httpFormat',503],['write','httpFormat',403]]);
+  assert(requests[0].body.events.every(validSectionEvent));
+  assert(!JSON.stringify(requests).includes(privateMarker));
+  setClientWorkspace('');
+});
+test('182: mobile and live build filters distinguish unknown from proven observations',async()=>{
+  const {diagnosticList,emptyFilters}=await import('../src/client/diagnostic-list.js');
+  const row={incident:'aaa',surface:'web',link:'wifi',from:'cellular',offlineDuring:1,readDuring:1,stage:'headers',area:'thread',cause:'deadline',status:0,build};
+  const items=[row,{...row,incident:'bbb',from:'wifi',link:'cellular',cause:'network',build:'other'},
+    {...row,incident:'ccc',link:'cellular',from:undefined,cause:'recovered',build:'b'.repeat(64)}];
+  const find=f=>diagnosticList(items,{...emptyFilters,...f},build);
+  assert.equal(find({link:'cellular'}).count,3);
+  assert.equal(find({text:'смена сети',version:'live'}).count,1);
+  for(const from of ['offline','unknown']){
+    assert.equal(diagnosticList([{...row,from}],{...emptyFilters,text:'смена сети'}).count,0);
+  }
+  assert.equal(find({version:'prior'}).count,1);
+  assert.equal(find({version:'other'}).count,1);
+  assert.deepEqual(find({}).mobile,{timeout:1,network:1});
+  assert.equal(find({link:'wifi',version:'live'}).count,1);
+  assert.equal(find({version:'live'}).groups[0][1][0],row);
+  assert.equal(diagnosticList(items,{...emptyFilters,version:'live'}).count,0);
+});
+
+test('182: virtual 4g and unavailable network API never claim a cellular observation',async t=>{
+  const {navigator,tick,requests}=browser(t);
+  navigator.connection={effectiveType:'4g'};
+  const first=watchRead('thread');
+  Object.defineProperty(navigator,'connection',{get(){throw Error(privateMarker);}});
+  first.end({code:'chat_timeout'});
+  const next=watchRead('history');
+  assert.equal(next,undefined);
+  await tick(1000);
+  assert.deepEqual(requests[0].body.events,[['thread','headers','deadline',0,0,'unknown','android',0,-1]]);
+});
+test('182: a completed read does not count as a parallel success for the check it woke',async t=>{
+  const {watchCheck}=await import('../src/client/section-diagnostics.js');
+  const {window,tick,requests,fetch}=browser(t);
+  setClientWorkspace('brew','fixture-A');
+  globalThis.fetch=async(path,options)=>path==='/api/state'?Response.json({}):fetch(path,options);
+  let finish;
+  window.addEventListener('desk-read-ready',()=>{finish=watchCheck('apkUpdate');});
+  await api('state');
+  finish('deadline');
+  await tick(1000);
+  assert.deepEqual(requests[0].body.events,[['apkUpdate','check','deadline',0,0,'cellular','android',0,-1]]);
+  setClientWorkspace('');
+});

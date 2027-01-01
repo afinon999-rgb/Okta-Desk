@@ -112,9 +112,11 @@ async function readSections(db,now){
     WHERE bucket>=? AND bucket<? AND until_at>? ORDER BY bucket DESC LIMIT 201`)
     .bind(counts,counts.slice(0,-1)+'0',now));
   const items=rows.slice(0,200).map(({bucket,hits})=>{
-    const [period,incident,,build,area,stage,cause,status,seconds,link,surface,attempt,file,line,column]=bucket.slice(counts.length).split('|');
+    const [period,incident,,build,area,stage,cause,status,seconds,link,surface,attempt,file,line,column,readDuring]=bucket.slice(counts.length).split('|');
     return {at:Number(period)*interval,incident,build,area,stage,cause,status:Number(status),seconds:Number(seconds),
-      link,surface,attempt:Number(attempt),file:Number(file),hits,...line&&{line:Number(line),column:Number(column)}};
+      link,surface,attempt:Number(attempt),file:Number(file),hits,
+      ...(readDuring!==undefined?{from:line,offlineDuring:Number(column),readDuring:Number(readDuring)}:
+        line&&{line:Number(line),column:Number(column)})};
   });
   return {items,truncated:rows.length>200};
 }

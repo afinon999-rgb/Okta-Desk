@@ -108,3 +108,29 @@ test('a silent stall checks one public descriptor after 30 quiet seconds and can
     t.mock.timers.tick(90000);assert.equal(calls.length,1);
   }
 });
+
+for(const guard of ['fetch','body','draft','pagehide','hidden'])test('182: stalled entry repair settles once with '+guard,async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let marker,reloads=0,request,protectedField=false;
+  const script=new EventTarget(),win=new EventTarget(),doc=new EventTarget(),late=Promise.withResolvers();
+  const path='/assets/okta-desk-ABCD1234.js';
+  const failure={};script.getAttribute=()=>path;script.addEventListener=(type,fn)=>{failure[type]=fn;};
+  Object.assign(win,{navigator:{onLine:true},location:{origin:'https://test.invalid',reload:()=>reloads++},
+    setTimeout,clearTimeout,performance:{getEntriesByName:()=>[{decodedBodySize:12}]},
+    sessionStorage:{getItem:()=>marker,setItem:(_,v)=>{marker=v;}},
+    fetch:async(url,opt)=>{assert.equal(url,path);assert.equal(opt.credentials,'omit');request=opt;
+      return guard==='fetch'?late.promise:{ok:true,arrayBuffer:()=>late.promise};}});
+  Object.assign(doc,{defaultView:win,documentElement:{dataset:{}},querySelector:s=>s.startsWith('script')?script:protectedField,
+    getElementById:id=>id==='root'?{hasChildNodes:()=>false}:id==='desk-shell-bytes'?{textContent:JSON.stringify({[path]:50})}:null});
+  watchEntryFailure(doc);failure.error({isTrusted:true});t.mock.timers.tick(350);await Promise.resolve();
+  if(guard==='draft')protectedField=true;
+  if(guard==='pagehide')win.dispatchEvent(new Event('pagehide'));
+  if(guard==='hidden')doc.hidden=true;
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(4999);await flush();assert.equal(reloads,0);
+  t.mock.timers.tick(1);await flush();assert(request.signal.aborted);
+  assert.equal(reloads,Number(guard==='fetch'||guard==='body'));
+  if(doc.hidden){doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));}
+  late.resolve({ok:false});await flush();
+  assert.equal(reloads,Number(!['draft','pagehide'].includes(guard)));
+});

@@ -19,8 +19,8 @@ export async function readChatPage(path,previous,signal,onResponse,opening=false
     try{
       const page=await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{
         status=value;trace?.headers(value);onResponse?.(value);
-      },trace?.body(progress)||progress,canReplace),{timeoutMs:chatReadTimeout,...budget,signal,onProgress});
-      trace?.end();return page;
+      },trace?.body(progress)||progress,canReplace,trace?.end),{timeoutMs:chatReadTimeout,...budget,signal,onProgress});
+      return page;
     }
     catch(error){trace?.end(error);if(status>=400&&status<500)error.status=status;throw error;}
   });

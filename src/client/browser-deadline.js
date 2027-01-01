@@ -14,9 +14,15 @@ export function refreshNotificationWorker(registration,container,now=Date.now())
   let script;
   try{script=new URL(worker.scriptURL);}catch{return;}
   if(script.origin!==location.origin||script.pathname!=='/sw.js'||script.search||script.hash)return;
-  if(checked.has(container)&&now-checked.get(container)<6*60*60*1000)return;
-  checked.set(container,now);
+  if(checked.has(container)&&now<checked.get(container))return;
+  const next=now+6*60*60*1000;
+  checked.set(container,next);
   const finish=watchCheck('workerUpdate');
   void browserDeadline(()=>registration.update(),undefined,6000)
-    .then(()=>finish(),error=>finish(error?.code==='browser_timeout'?'deadline':'browserFailed'));
+    .then(()=>finish(),error=>{
+      const timeout=error?.code==='browser_timeout';
+      // Only a definitive rejection can shorten the next normal check.
+      if(!timeout&&checked.get(container)===next)checked.set(container,now+300000);
+      finish(timeout?'deadline':'browserFailed');
+    });
 }
