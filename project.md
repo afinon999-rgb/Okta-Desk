@@ -3755,6 +3755,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 02.01.2027 · <code>Merge pull request &#35;346 from afinon999-rgb/codex/network-182</code> [890019cc](https://github.com/afinon999-rgb/Okta-Desk/commit/890019cca24af7041fb997dc29f8334c80f1500a)
+- 02.01.2027 · <code>Confirm session reads after deadline validation and handle an absent build marker</code> [b20680f8](https://github.com/afinon999-rgb/Okta-Desk/commit/b20680f85b199a815a33b15320c3051189b9825d)
+- 01.01.2027 · <code>Keep keyboard focus clear of the diagnostic connection label</code> [289f89b1](https://github.com/afinon999-rgb/Okta-Desk/commit/289f89b1e539df7d808a4ec29a166b2352e041fd)
+- 01.01.2027 · <code>Distinguish mobile handoffs and recover version checks after connectivity returns</code> [0d8a2d00](https://github.com/afinon999-rgb/Okta-Desk/commit/0d8a2d0012d0550ae426ae70f460bbdb6f3668a8)
 - 01.01.2027 · <code>Merge pull request &#35;345 from afinon999-rgb/codex/web181-published</code> [0b5f18b7](https://github.com/afinon999-rgb/Okta-Desk/commit/0b5f18b770127bbe31bd474663aba9eb32b3ce5a)
 - 01.01.2027 · <code>Зафиксировать проверенный выпуск web-v181 и границы диагностики</code> [569eb329](https://github.com/afinon999-rgb/Okta-Desk/commit/569eb32931bf8fe91dc5efac6f3b33bef85ce24f)
 - 01.01.2027 · <code>Merge pull request &#35;344 from afinon999-rgb/codex/guardrails-181</code> [12eb5d85](https://github.com/afinon999-rgb/Okta-Desk/commit/12eb5d85f6e74b9bea03288bb9617c1eb3d7ee38)
@@ -3771,10 +3775,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Проверять фоновое чтение с реальным координатором и актуальным форматом снимка</code> [b1b609ea](https://github.com/afinon999-rgb/Okta-Desk/commit/b1b609eab5ecaf7d52e2bd0c29fc9f22d1f3a365)
 - 31.12.2026 · <code>Выровнять фильтры и сделать поле поиска различимым в палитре приложения</code> [b3a6615a](https://github.com/afinon999-rgb/Okta-Desk/commit/b3a6615a12f1bd5d59094c2a1faa1b54bbce0e28)
 - 31.12.2026 · <code>Различить HTTP-статусы и коды групп, сохранить фокус и обозначить прежние данные при сбое</code> [a322a0b8](https://github.com/afinon999-rgb/Okta-Desk/commit/a322a0b8835709fd484fc91cb7ba2817daddc6a9)
-- 31.12.2026 · <code>Уменьшить повторный трафик, исправить проверки обновлений и уточнить диагностику устройств</code> [a8843baa](https://github.com/afinon999-rgb/Okta-Desk/commit/a8843baa7d5f0e05bb97180d4a938e13092274f8)
-- 31.12.2026 · <code>Merge pull request &#35;339 from afinon999-rgb/codex/web178-published</code> [26ca493f](https://github.com/afinon999-rgb/Okta-Desk/commit/26ca493f9e83af3dc2c0a49bafd6ccfb730a318a)
-- 31.12.2026 · <code>Зафиксировать выпуск web-v178, Mobile 22 и результаты сверки обращений</code> [d7d94def](https://github.com/afinon999-rgb/Okta-Desk/commit/d7d94def9b5b95f40d4e8eaa3ec966276d74a679)
-- 31.12.2026 · <code>Merge pull request &#35;338 from afinon999-rgb/codex/mobile-media-178</code> [e70f4858](https://github.com/afinon999-rgb/Okta-Desk/commit/e70f48582d1314bbf8d357cb1746312e119e939b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
