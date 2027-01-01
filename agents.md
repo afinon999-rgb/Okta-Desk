@@ -3663,6 +3663,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 01.01.2027 · <code>Зафиксировать проверенный выпуск web-v181 и границы диагностики</code> [569eb329](https://github.com/afinon999-rgb/Okta-Desk/commit/569eb32931bf8fe91dc5efac6f3b33bef85ce24f)
 - 01.01.2027 · <code>Ограничить команды помощников, защитить ответы и исправить жесты фото и проверку версии Mobile</code> [8d172a2c](https://github.com/afinon999-rgb/Okta-Desk/commit/8d172a2c965147ea6ae39b1aa2fa84cc82da026e)
 - 01.01.2027 · <code>Зафиксировать проверенный выпуск web-v180, ответ по №211 и ограничения проверок</code> [521c22b8](https://github.com/afinon999-rgb/Okta-Desk/commit/521c22b8a1297b9375786fb77ab620d7e3c66621)
 - 31.12.2026 · <code>Оставить чёткую миниатюру просмотренного снимка без повторной загрузки и сохранить совместимость с web-v179</code> [a6df59a6](https://github.com/afinon999-rgb/Okta-Desk/commit/a6df59a6681cd1b5264a58e552ab8b47edbd6a79)
@@ -3670,7 +3671,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 31.12.2026 · <code>Уменьшить повторный трафик, исправить проверки обновлений и уточнить диагностику устройств</code> [a8843baa](https://github.com/afinon999-rgb/Okta-Desk/commit/a8843baa7d5f0e05bb97180d4a938e13092274f8)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v178, Mobile 22 и результаты сверки обращений</code> [d7d94def](https://github.com/afinon999-rgb/Okta-Desk/commit/d7d94def9b5b95f40d4e8eaa3ec966276d74a679)
 - 31.12.2026 · <code>Загружать просмотрщик фото профиля по нажатию и сохранить лимит старта</code> [50fc609c](https://github.com/afinon999-rgb/Okta-Desk/commit/50fc609cd019b05a880f285edb6d9d1d2925d4c1)
-- 31.12.2026 · <code>Восстановить чтение чата, обновить работу с медиа и очередью, выпустить Mobile 22</code> [8de51b0d](https://github.com/afinon999-rgb/Okta-Desk/commit/8de51b0d8adfe4f2a53b2ae0edfb089fb11ab62f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
