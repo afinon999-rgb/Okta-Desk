@@ -179,7 +179,9 @@ export async function handleApi(req,env,ctx,assets){
       check(!url.search&&v.active_format==='brew','Раздел недоступен.',403);
       if(req.method==='GET'){
         check(v.personal_owner,'Доступно только владельцу.',403);
-        return json({...await ownerSummary(db),canIdentify:v.auth_method==='email'});
+        const descriptor=assets?.['/desk-version.json'];
+        return json({...await ownerSummary(db),canIdentify:v.auth_method==='email',
+          currentBuild:descriptor&&JSON.parse(descriptor.text).build});
       }
       check(req.headers.get('X-Okta-Format')==='brew'&&req.headers.get('X-Okta-Account')===v.id,'Рабочий формат изменился.',409);
       return json(await collectSections(db,await readAuthBody(req,1600),v.id,assets));

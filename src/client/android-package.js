@@ -20,13 +20,13 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
     if(active)notify({latest,checking,message,offered:!!latest&&latest.versionCode>installed&&deferredUntil<=now()});
   }
   function key(){return 'okta-android-update-later/'+(channel==='mobile'?'mobile/':'')+encodeURIComponent(account)+'/'+latest.versionCode;}
-  async function check(explicit=false){
+  async function check(explicit=false,confirmed=false){
     if(!active||(!explicit&&document.hidden))return;
     if(explicit)manual=true;
     if(pending){if(explicit){checking=true;message='';publish();}return;}
     const recent=checkedAt!==null&&now()-checkedAt>=0&&now()-checkedAt<hour;
     const retry=!explicit&&recent&&retryReady;
-    if(!explicit&&recent&&(!retry||device.navigator?.onLine===false)){publish();return;}
+    if(!explicit&&recent&&(!retry||!confirmed&&device.navigator?.onLine===false)){publish();return;}
     cancelRetry();
     if(!retry)checkedAt=now();
     const controller=new AbortController();
@@ -75,6 +75,8 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
   }
   function wake(){void check();}
   function online(){if(retryReady)wake();}
+  function readReady(){if(retryReady)void check(false,true);}
+  device.addEventListener('desk-read-ready',readReady);
   device.addEventListener('online',online);
   document.addEventListener('visibilitychange',wake);device.addEventListener('pageshow',wake);
   const interval=device.setInterval(wake,hour);
@@ -85,7 +87,8 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
     writeDeviceSetting(key(),String(deferredUntil),device);
     publish();
   },stop(){
-    active=false;cancelRetry();device.removeEventListener('online',online);pending?.abort();device.clearInterval(interval);
+    active=false;cancelRetry();device.removeEventListener('desk-read-ready',readReady);
+    device.removeEventListener('online',online);pending?.abort();device.clearInterval(interval);
     document.removeEventListener('visibilitychange',wake);device.removeEventListener('pageshow',wake);
   }};
 }

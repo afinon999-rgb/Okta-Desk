@@ -212,3 +212,56 @@ test('only confirmed chat inputs stop blocking quiet reloads, while launch and n
   dispatch('input',text);assert(guard.editing());
   guard.stop();launch.stop();apk.stop();
 });
+
+test('182: a recovered session accelerates one failed descriptor without a retry loop or losing input',async t=>{
+  const {device,advance}=clock(t);
+  let broken=true,editing=true,reloads=0;
+  const success=device.fetch;
+  device.fetch=async()=>{if(broken){device.calls++;throw new TypeError();}return success();};
+  const tracker=observeSilentWebUpdates(device,{safeToReload:()=>!editing,reload:()=>reloads++});
+  const ready=()=>device.dispatchEvent(new Event('desk-read-ready'));
+  await advance(14999);ready();await flush();assert.equal(device.calls,1);
+  await advance(1);ready();ready();await flush();assert.equal(device.calls,2);
+  broken=false;
+  for(let i=0;i<5;i++){await advance(16000);ready();await flush();}
+  assert.equal(device.calls,2);assert.equal(reloads,0);
+  await advance(15000);assert.equal(device.calls,3);assert.equal(reloads,0);
+  editing=false;await advance(4100);assert.equal(device.calls,4);assert.equal(reloads,1);
+  tracker.stop();
+});
+test('182: a persisted page rechecks its version without accepting a stale candidate',async t=>{
+  const {device,advance}=clock(t);
+  let reloads=0;device.latest=A;
+  const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+  await advance(16000);device.latest=B;
+  const resume=()=>device.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  resume();resume();await flush();assert.equal(device.calls,2);
+  device.latest=C;await advance(4100);assert.equal(reloads,0);
+  await advance(4100);assert.equal(reloads,1);
+  tracker.stop();
+});
+
+test('182: a new read after the evidence expires still releases a due version recheck',async t=>{
+  const {device,advance}=clock(t);
+  device.navigator.onLine=false;
+  const success=device.fetch;
+  device.fetch=async()=>{if(!device.calls){device.calls++;throw new TypeError();}return success();};
+  let reloads=0;
+  const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+  const ready=()=>device.dispatchEvent(new Event('desk-read-ready'));
+  ready();await flush();assert.equal(device.calls,1);
+  await advance(16000);ready();await flush();assert.equal(device.calls,2);
+  await advance(4100);assert.equal(reloads,1);
+  tracker.stop();
+});
+
+test('182: missing or invalid shell version disables quiet update and its recovery path',async()=>{
+  for(const meta of [null,{content:'bad'}]){
+    const device=browser();device.document.querySelector=()=>meta;
+    let read;
+    device.addEventListener=(name,fn)=>{if(name==='desk-read-ready')read=fn;};
+    const track=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>assert.fail()});
+    for(const hint of [true,false]){device.navigator.onLine=hint;read?.();await flush();}
+    assert.equal(device.calls,0);track.stop();
+  }
+});

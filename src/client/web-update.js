@@ -20,8 +20,9 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
   let target='',shown='',deferred='',attempt='',retryStorageAt=0;
   const unconfirmed=new Map();
+  let transportFailed=false,lastRecovery=-Infinity;
   let lastCheck=-Infinity,lastEarly=-Infinity,pending=null,poll,controller,stopped=false;
-  const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
+  const idle={check:async()=>'',recovered(){},dismiss(){},accept:async()=>false,stop(){}};
   if(!current)return idle;
   if(!buildId(read(device,'localStorage',lastBuild)))write(device,'localStorage',lastBuild,current);
 
@@ -69,7 +70,7 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
   }
   async function descriptor(signal){
     try{
-      const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
+      const response=await device.fetch('/desk-version.json',{mode:'same-origin',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
       if(!response.ok)return response.status>=400?{cause:'http',status:response.status}:{cause:'network'};
       const latest=buildId((await response.json())?.build);
       return latest?{latest}:{cause:'invalidVersion'};
@@ -90,6 +91,8 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
     let expired=false;
     const timer=device.setTimeout(()=>{expired=true;controller.abort();},5000);
     pending=Promise.race([descriptor(signal),cancelled]).then(result=>{
+      if(stopped||doc.visibilityState==='hidden')return '';
+      if(expired||!signal.aborted)transportFailed=expired||result.cause==='network';
       if(!active())return '';
       if(expired)finish('deadline');
       else if(!signal.aborted)finish(result.cause,result.status);
@@ -112,12 +115,21 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
     if(controller?.signal.aborted)pending.then(()=>check(true));
     else void check(true);
   }
-  const events=[[doc,'visibilitychange',early],[device,'pageshow',wake],[device,'focus',wake],
+  // One early lookup per poll interval, only after a transport failure
+  // and a session read. Never use a read to approve a reload.
+  function recovered(){
+    const now=Date.now();
+    if(transportFailed&&!pending&&active()&&now-lastCheck>=earlyMs&&now-lastRecovery>=pollMs){
+      lastRecovery=now;void check(true);
+    }
+  }
+  const events=[[doc,'visibilitychange',early],[device,'pageshow',event=>event.persisted?early():wake()],
+    [device,'focus',wake],
     [device,'offline',pause],[device,'online',early],[device,'desk-section-load-error',early]];
   for(const [node,name,listener] of events)node.addEventListener(name,listener);
   wake();
   return {
-    check,
+    check,recovered,
     dismiss(){
       if(target){
         deferred=current+'/'+target+'/'+Date.now();
@@ -225,8 +237,10 @@ export function observeSilentWebUpdates(device,{safeToReload,reload}){
     build=notice?.kind==='available'?notice.build:'';schedule();
   },{once:true,online});
   function readReady(){
-    if(device.navigator.onLine!==false||device.document.visibilityState==='hidden')return;
-    provenUntil=Date.now()+15000;
+    if(device.document.visibilityState==='hidden')return;
+    if(device.navigator.onLine===false)provenUntil=Date.now()+15000;
+    tracker.recovered();
+    if(device.navigator.onLine!==false)return;
     void tracker.check();
     schedule();
   }

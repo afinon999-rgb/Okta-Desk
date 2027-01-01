@@ -29,8 +29,16 @@ const causes=['network','http','incomplete','deadline','json','syntax','type','r
 // A server-only delivery outcome. No endpoint, subscription or chat identity.
 export const pushAreas=new Set(['pushApple','pushWeb','pushAndroid']);
 export function validSectionEvent(row){
-  if(!Array.isArray(row)||row.length!==9&&row.length!==11)return false;
+  if(!Array.isArray(row))return false;
   const [area,stage,cause,status,seconds,link,surface,attempt,file]=row;
+  if(row.length===12){
+    const [from,offlineDuring,readDuring]=row.slice(9);
+    return surface!=='server'&&file===-1&&cause!=='recovered'&&
+      (['headers','body','stream','write'].includes(stage)||stage==='check'&&['webUpdate','apkUpdate','workerUpdate'].includes(area))&&
+      ['offline','wifi','cellular','unknown'].includes(from)&&[0,1].includes(offlineDuring)&&[0,1].includes(readDuring)&&
+      validSectionEvent(row.slice(0,9));
+  }
+  if(row.length!==9&&row.length!==11)return false;
   if(runtime.has(area))return row.length===11&&stage==='render'&&status===0&&seconds===0&&attempt===0&&
     ['type','syntax','reference','range','other'].includes(cause)&&
     ['offline','wifi','cellular','unknown'].includes(link)&&['web','standalone','android'].includes(surface)&&
@@ -58,7 +66,7 @@ export function validSectionEvent(row){
       area==='mediaFile'&&cause==='unreadable'||
       area==='cameraCapture'&&['permissionDenied','recorderFailed'].includes(cause))||
     cause==='slow'&&readStage&&seconds>=10&&(status>=200&&status<300||status===304)||
-    cause==='httpFormat'&&readStage&&status>=400||
+    cause==='httpFormat'&&(readStage||stage==='write')&&status>=400||
     cause==='replaced'&&stage==='headers'&&status===0&&['activity','thread'].includes(area)||
     cause==='unconfirmed'&&stage==='write'&&status===0&&['push/android','push/test'].includes(area));
   return areas.has(area)&&stages.includes(stage)&&(causes.includes(cause)||extended)&&
@@ -82,7 +90,9 @@ export function sampleCounts(rows){
     if(row.cause==='deadline')summary.timeout++;
     if(row.cause==='slow')summary.slow++;
     if(row.status>=500&&row.status<600)summary.unavailable++;
-    if(row.surface!=='server'&&(row.link==='cellular'||row.link==='unknown'))summary[row.link]++;
+    if(row.surface==='server')continue;
+    if(row.link==='cellular'||row.from==='cellular')summary.cellular++;
+    if(row.link==='unknown'||row.from==='unknown')summary.unknown++;
   }
   return summary;
 }

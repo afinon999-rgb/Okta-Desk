@@ -1,6 +1,6 @@
 import {watchRead,watchWrite} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
-import {api,readScreen,revalidatePage,snapshotBudget,openingBudget} from './api.js';
+import {api,readScreen,readCompletion,revalidatePage,snapshotBudget,openingBudget} from './api.js';
 
 export const chatReadTimeout=12000;
 export const chatTextTimeout=20000;
@@ -14,13 +14,13 @@ export async function readChatPage(path,previous,signal,onResponse,opening=false
   // The regional archive has no visible-thread poll of its own.
   return readScreen(path,signal,async attempt=>{
     let status;
-    const trace=watchRead(path);
+    const trace=watchRead(path),completion=readCompletion(trace);
     const budget=opening||attempt===0?openingBudget:snapshotBudget;
     try{
       const page=await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{
         status=value;trace?.headers(value);onResponse?.(value);
-      },trace?.body(progress)||progress,canReplace),{timeoutMs:chatReadTimeout,...budget,signal,onProgress});
-      trace?.end();return page;
+      },trace?.body(progress)||progress,canReplace,completion),{timeoutMs:chatReadTimeout,...budget,signal,onProgress});
+      return completion.accept(page);
     }
     catch(error){trace?.end(error);if(status>=400&&status<500)error.status=status;throw error;}
   });

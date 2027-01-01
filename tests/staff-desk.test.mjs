@@ -1503,3 +1503,33 @@ test('Brew API 503 is scoped to the server and never exports the response or cal
   assert.deepEqual(items.map(i=>[i.area,i.stage,i.cause,i.status]),[['activity','server','http',503]]);
   assert.doesNotMatch(JSON.stringify(items),/PRIVATE_RESPONSE|synthetic-person/);
 });
+
+test('182: network context survives the closed event store and anonymous summary without changing owner controls',async t=>{
+  const {request,ok,db}=await reportFixture(t);
+  const {sectionSummary}=await import('../src/server/section-diagnostics.js');
+  const {renderSummary}=await import('../scripts/section-summary.mjs');
+  const path='support/diagnostics';
+  const headers={'X-Okta-Account':'other','X-Okta-Format':'brew',Origin:'https://desk.test'};
+  const event=['history','stream','deadline',200,7,'wifi','android',1,-1,'cellular',0,1];
+  const body={age:0,build:'c'.repeat(64),nonce:'1'.repeat(32),events:[event,
+    ['message','write','httpFormat',503,1,'unknown','web',0,-1],
+    ['runtimeError','render','syntax',0,0,'wifi','web',0,4,36,7]]};
+  for(const [i,value] of [[9,'text'],[10,-1],[11,null],[8,0],[6,'server']]){
+    assert.equal((await request('other',path,{...body,events:[event.with(i,value)]},headers)).status,400);
+  }
+  for(let n=0;n<2;n++)assert.equal((await request('other',path,body,headers)).status,200);
+  assert.equal((await request('other',path)).status,403);
+  const owner=await ok('owner',path),sample=await sectionSummary(db);
+  assert.equal(owner.enabled,false);
+  assert.equal(sample.items.length,3);
+  assert.notEqual(sample.items[0].incident,owner.items[0].incident);
+  assert(sample.items.every(r=>!('linked' in r)&&r.incident===sample.items[0].incident&&r.hits===1));
+  const [context,plain,frame]=sample.items;
+  assert.deepEqual([context.from,context.offlineDuring,context.readDuring],['cellular',0,1]);
+  assert(!('line' in context)&&!('from' in plain)&&!('from' in frame));
+  assert.deepEqual([frame.line,frame.column],[36,7]);
+  assert.match(renderSummary(sample),/cellular → wifi \/ параллельный ответ/);
+  for(const patch of [{from:'text'},{offlineDuring:'0'},{line:1,column:2},{readDuring:undefined}]){
+    assert.throws(()=>renderSummary({...sample,items:[{...context,...patch}]}));
+  }
+});

@@ -9,7 +9,7 @@
 .choice-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 10px 8px;border-bottom:1px solid var(--line)}
 .choice-panel h2{margin:0;font-family:inherit;font-size:1.12rem;font-weight:620;line-height:1.35;overflow-wrap:anywhere}
 .choice-close,.choice-list button{font:inherit;color:var(--ink);border:0;cursor:pointer}
-.choice-panel .choice-close{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--surface);color:var(--muted);padding:0}
+.choice-panel .choice-close{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--surface);color:var(--muted);padding:0}
 .choice-list{overflow-y:auto;overscroll-behavior:contain;min-height:0;scroll-padding:5px;padding:5px 0 1px}
 .choice-list [role=option]{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border-radius:10px;background:transparent;text-align:left;line-height:1.4}
 .choice-list [role=option] span{min-width:0;overflow-wrap:anywhere}

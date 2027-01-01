@@ -63,7 +63,23 @@ async function send(){
     }
   }
 }
-function offline(){provenUntil=0;}
+let drops=0,reads=0;
+function offline(){provenUntil=0;drops++;}
+function network(){
+  try{
+    if(navigator.onLine===false)return 'offline';
+    const type=navigator.connection?.type;
+    if(type==='wifi'||type==='cellular')return type;
+  }catch{/* Connection information can be unavailable. */}
+  return 'unknown';
+}
+// Only compare two snapshots of this operation. A successful read in
+// parallel is evidence of partial connectivity, not a radio measurement.
+function context(){
+  const from=network(),lost=drops,completed=reads;
+  return link=>from===link&&lost===drops&&completed===reads?[]:
+    [from,Number(lost!==drops),Number(completed!==reads)];
+}
 function forget(key){
   clearTimeout(failed.get(key)?.expiry);failed.delete(key);
 }
@@ -150,6 +166,7 @@ export function bindDiagnostics(format,viewer){
 export function watchCheck(area){
   const turn=generation,view=visibility,start=Date.now();
   if(!account||document.hidden)return ()=>{};
+  const trace=['webUpdate','apkUpdate','workerUpdate'].includes(area)&&context();
   return (cause,status=0)=>{
     if(!account||generation!==turn||visibility!==view||document.hidden)return;
     const previous=checks.get(area);
@@ -159,9 +176,11 @@ export function watchCheck(area){
       if(previous&&start-previous.time<24*interval)sectionEvent(area,'check','recovered',start);
       return;
     }
-    if(previous?.cause===cause&&previous.status===status&&start-previous.time<interval)return;
-    checks.set(area,{cause,status,time:Date.now()});
-    sectionEvent(area,'check',cause,start,status);
+    const link=network(),point=trace?trace(link):[];
+    if(previous?.cause===cause&&previous.status===status&&start-previous.time<interval&&
+      previous.link===link&&previous.point.join()===point.join())return;
+    checks.set(area,{cause,status,time:Date.now(),link,point});
+    sectionEvent(area,'check',cause,start,status,0,-1,point,link);
   };
 }
 // Only fixed media outcomes. A picker, permission dialog or decoder may
@@ -172,14 +191,13 @@ export function watchMedia(area){
     if(turn===generation&&account)sectionEvent(area,'render',cause,started);
   };
 }
-export function sectionEvent(area,stage,cause,start,status=0,attempt=0,file=-1,point=[]){
+export function sectionEvent(area,stage,cause,start,status=0,attempt=0,file=-1,point=[],link=network()){
   try{
     if(!account){if(!initial||area!=='state')return;area='launch';}
-    const link=navigator.onLine===false?'offline':navigator.connection?.type;
     const surface=/\bOktaDeskMobile\b/.test(navigator.userAgent)?'android':
       navigator.standalone||window.matchMedia?.('(display-mode: standalone)').matches?'standalone':'web';
     const row=[knownArea(area),stage,cause,status,Math.max(0,Math.min(90,Math.round((Date.now()-start)/1000))),
-      ['wifi','cellular','offline'].includes(link)?link:'unknown',surface,Math.min(3,attempt),file,...point];
+      link,surface,Math.min(3,attempt),file,...point];
     if(pending?.slot!==slot()){
       if(!batch&&fresh(pending))batch=pending;
       const version=build();
@@ -187,7 +205,7 @@ export function sectionEvent(area,stage,cause,start,status=0,attempt=0,file=-1,p
       pending={slot:slot(),sends:0,nonce:crypto.randomUUID().replaceAll('-',''),build:version,events:[]};
     }
     const rows=pending.events;
-    if(rows.length<8&&!rows.some(r=>r[0]===row[0]&&r[1]===stage&&r[2]===cause&&r[3]===status&&r[7]===attempt&&r[8]===file&&r[5]===row[5]&&r[9]===row[9]&&r[10]===row[10])){
+    if(rows.length<8&&!rows.some(r=>r[0]===row[0]&&r[1]===stage&&r[2]===cause&&r[3]===status&&r[7]===attempt&&r[8]===file&&r[5]===row[5]&&r[9]===row[9]&&r[10]===row[10]&&r[11]===row[11])){
       rows.push(row);
     }
     wake();
@@ -203,13 +221,15 @@ export function watchPushReceipt(route){
 export function watchWrite(route,transport=false){
   const area=sectionArea(route,true);
   if(!account||!area)return;
-  const start=Date.now(),turn=generation;
+  const start=Date.now(),turn=generation,trace=context();
   return (error,status=0)=>{
     if(generation!==turn||error?.cancelled||error?.name==='AbortError'||status===401)return;
     const timeout=error?.code==='chat_timeout'||error?.code==='request_timeout';
     if(timeout||transport){
-      const reason=timeout?'deadline':status>=400?'http':status?'json':'network';
-      sectionEvent(area,'write',reason,start,status);
+      const link=network();
+      const reason=timeout?'deadline':status>=400?error?.invalidJson?'httpFormat':'http':
+        error?.invalidJson||status&&!error?.invalidBody?'json':'network';
+      sectionEvent(area,'write',reason,start,status,0,-1,trace(link),link);
     }
   };
 }
@@ -219,6 +239,11 @@ export function watchRead(path){
   if(!sectionArea(route,false))return;
   let area=route,status=0,stage='headers';
   const start=Date.now(),turn=generation,visibleAt=visibility,foreground=!document.hidden;
+  const trace=context();
+  function record(phase,cause,count=0){
+    const link=network();
+    sectionEvent(area,phase,cause,start,status,count,-1,trace(link),link);
+  }
   let received,firstByte;
   if(route==='thread'){
     const params=new URLSearchParams(query);
@@ -242,14 +267,15 @@ export function watchRead(path){
         if(!count&&account&&foreground&&visibleAt===visibility&&!document.hidden&&received!=null&&now-start>=10000&&area!=='activity'){
           const phases=[['headers',received-start],['body',(firstByte??now)-received],['stream',now-(firstByte??now)]];
           const [slowest]=phases.sort((a,b)=>b[1]-a[1]);
-          sectionEvent(area,slowest[0],'slow',start,status);
+          record(slowest[0],'slow');
         }
+        if(account&&foreground&&visibleAt===visibility&&!document.hidden&&received!=null&&(status===304||status>=200&&status<300))reads++;
         return;
       }
       if(account&&key)remember(key,count+1);
       const cause=error.code==='request_timeout'||error.code==='chat_timeout'?'deadline':
         status>=400?error.invalidJson?'httpFormat':'http':error.invalidJson?'json':error.invalidBody||!status?'network':'http';
-      sectionEvent(area,stage,cause,start,status,count);
+      record(stage,cause,count);
     }
   };
 }

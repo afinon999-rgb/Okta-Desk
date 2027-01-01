@@ -65,7 +65,14 @@ export const reasons={
 export const networks={unknown:'Сеть неизвестна',wifi:'Wi-Fi',cellular:'Мобильная сеть',offline:'Без сети'};
 export const clients={web:'Браузер',android:'Android',standalone:'С рабочего стола',server:'Сервер'};
 
-export const versions={current:'Совпала при приёме',other:'Другая при приёме'};
+export function linkLabel(row){
+  return row.from&&row.from!==row.link?networks[row.from]+' → '+networks[row.link]:networks[row.link];
+}
+export function contextLabel(row){
+  return [(row.from==='wifi'&&row.link==='cellular'||row.from==='cellular'&&row.link==='wifi')&&'Смена сети по данным устройства',
+    row.offlineDuring&&'Был сигнал потери связи',row.readDuring&&'За это время другой запрос получил ответ'].filter(Boolean).join(' · ');
+}
+export const versions={live:'Как на сервере',prior:'Отличается от текущей',current:'Совпала при приёме',other:'Другая при приёме'};
 export function stageLabel(row){
   if(pushAreas.has(row.area))return 'Отправка';
   if(row.area==='runtimeError'||row.area==='runtimePromise')return 'Необработанная ошибка';
@@ -73,25 +80,32 @@ export function stageLabel(row){
 }
 export const emptyFilters={surface:'',link:'',version:'',text:''};
 const normalize=value=>value.toLowerCase().replaceAll('ё','е');
-export function diagnosticList(items,{surface,link,version,text}){
+export function diagnosticList(items,{surface,link,version,text},currentBuild){
   // Search the text displayed in the panel. Pasted codes contain a separator,
   // and a three-digit HTTP status must not match a build or group identifier.
   const words=normalize(text.trim()).split(/\s+/).filter(word=>word&&word!=='/');
-  const groups=new Map(),matches=[];
+  const groups=new Map(),matches=[],mobile={timeout:0,network:0};
+  const known=/^[a-f0-9]{64}$/.test(currentBuild);
   for(const row of items){
-    if(surface&&row.surface!==surface||link&&(row.surface==='server'||row.link!==link))continue;
-    if(version&&(row.build==='other'?'other':'current')!==version)continue;
+    if(surface&&row.surface!==surface||link&&(row.surface==='server'||row.link!==link&&row.from!==link))continue;
+    if(version==='live'||version==='prior'){
+      if(!known||!/^[a-f0-9]{64}$/.test(row.build)||(row.build===currentBuild)!==(version==='live'))continue;
+    }else if(version&&(row.build==='other'?'other':'current')!==version)continue;
     if(words.length){
       const label=normalize([row.area,areaNames[row.area],row.stage,stageLabel(row),row.cause,reasons[row.cause],
-        clients[row.surface],row.surface!=='server'?networks[row.link]:'',row.status?'HTTP '+row.status:'',
+        clients[row.surface],row.surface!=='server'?linkLabel(row):'',contextLabel(row),row.status?'HTTP '+row.status:'',
         row.incident,row.build==='other'?'':row.build].join(' '));
       if(!words.every(word=>/^[1-5]\d\d$/.test(word)?row.status===Number(word):label.includes(word)))continue;
+    }
+    if(row.surface!=='server'&&(row.from==='cellular'||row.link==='cellular')){
+      if(row.cause==='deadline')mobile.timeout++;
+      if(row.cause==='network')mobile.network++;
     }
     matches.push(row);
     if(!groups.has(row.incident))groups.set(row.incident,[]);
     groups.get(row.incident).push(row);
   }
-  return {groups:[...groups],count:matches.length,counts:sampleCounts(matches)};
+  return {groups:[...groups],count:matches.length,counts:sampleCounts(matches),mobile};
 }
 export function headline(rows){
   return rows.find(row=>!['recovered','replaced','slow'].includes(row.cause))||

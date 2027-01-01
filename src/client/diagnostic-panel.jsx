@@ -2,7 +2,7 @@ import {pushAreas} from '../section-codes.js';
 import React,{useMemo,useLayoutEffect,useEffect,useRef,useState} from 'react';
 import {api,Dialog,Select,FormError,MetaTime} from './ui.jsx';
 
-import {areaNames,clients,networks,stageLabel,reasons,versions,emptyFilters,diagnosticList,headline} from './diagnostic-list.js';
+import {areaNames,clients,networks,linkLabel,contextLabel,stageLabel,reasons,versions,emptyFilters,diagnosticList,headline} from './diagnostic-list.js';
 
 function Filters({value,change}){
   function field(key,title,choices,any){
@@ -26,7 +26,7 @@ function Incident({rows,show,person,busy,canIdentify,summaryRef,lookupError}){
     <div className="owner-ai-history-heading"><strong>{areaNames[first.area]||'Данные раздела'}</strong><MetaTime at={first.at}/></div>
     <p>{stageLabel(first)} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
     <div className="owner-ai-meta">
-      <span>{clients[first.surface]}</span>{first.surface!=='server'&&<span>{networks[first.link]}</span>}
+      <span>{clients[first.surface]}</span>{first.surface!=='server'&&<span>{linkLabel(first)}</span>}
       {rows.length>1&&<span>Событий в выборке · {rows.length}</span>}
     </div>
     {push&&<p className="muted">Выборка ошибок отправки без привязки к сотруднику. Показ на устройстве проверить по ней нельзя.</p>}
@@ -41,7 +41,8 @@ function Incident({rows,show,person,busy,canIdentify,summaryRef,lookupError}){
       </dl>
       {rows.map((row,index)=><p key={index}>{areaNames[row.area]||row.area} · {stageLabel(row)} · {reasons[row.cause]}
         <span className="failure-code">{row.area} / {row.cause} · {row.build==='other'?'Другая сборка при приёме':row.build.slice(0,12)}</span>
-        {clients[row.surface]}{row.surface!=='server'&&' · '+networks[row.link]+' · '+(row.seconds>=90?'90+':row.seconds)+' с'}{row.status?' · HTTP '+row.status:''}{row.file>=0?' · файл №'+row.file:''}
+        {clients[row.surface]}{row.surface!=='server'&&' · '+linkLabel(row)+' · '+(row.seconds>=90?'90+':row.seconds)+' с'}{row.status?' · HTTP '+row.status:''}{row.file>=0?' · файл №'+row.file:''}
+        {contextLabel(row)&&' · '+contextLabel(row)}
         {row.attempt?' · повтор '+row.attempt:''}{row.line?' · строка '+row.line+', позиция '+row.column:''}</p>)}
     </details>
   </article>;
@@ -85,7 +86,7 @@ export default function DiagnosticPanel({close}){
     return ()=>clearTimeout(timer);
   },[person]);
   const [filters,setFilters]=useState(emptyFilters),[limit,setLimit]=useState(20);
-  const {groups,counts,count}=useMemo(()=>diagnosticList(data?.items||[],filters),[data,filters]);
+  const {groups,counts,count,mobile}=useMemo(()=>diagnosticList(data?.items||[],filters,data?.currentBuild),[data,filters]);
   useLayoutEffect(()=>{
     if(focusNext.current)nextSummary.current?.focus();
     focusNext.current=false;
@@ -120,7 +121,8 @@ export default function DiagnosticPanel({close}){
           <dt>Мобильная сеть</dt><dd>{counts.cellular}</dd>
           <dt>Сеть неизвестна</dt><dd>{counts.unknown}</dd>
         </dl>
-        <p className="muted">Подсчитаны события. Категории могут пересекаться. Успешный повтор относится только к своему запросу.</p>
+        {counts.cellular>0&&<p>В мобильной сети · тайм-ауты {mobile.timeout} · ошибки получения данных {mobile.network}</p>}
+        <p className="muted">Учитываем сеть в начале и конце запроса, если устройство её сообщает. Смена сети сама по себе не доказывает причину сбоя. Категории могут пересекаться.</p>
           </>}
         </div>
       </>}

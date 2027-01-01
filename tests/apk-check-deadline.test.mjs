@@ -141,3 +141,14 @@ for(const mode of ['stop','manual','invalid','denied']){
     assert.equal(calls(),mode==='manual'?2:1);
   });
 }
+
+test('182: a working foreground read can release a due metadata retry despite a stale offline hint',async t=>{
+  const {device,document,calls,states,watch}=background(t,()=>Promise.reject(new TypeError()));
+  await flush();device.navigator.onLine=false;
+  const ready=()=>device.dispatchEvent(new Event('desk-read-ready'));
+  ready();t.mock.timers.tick(30000);await flush();
+  document.hidden=true;ready();await flush();assert.equal(calls(),1);
+  document.hidden=false;ready();ready();await flush();ready();await flush();
+  assert.equal(calls(),2);assert.equal(states.at(-1).offered,true);
+  watch.stop();ready();await flush();assert.equal(calls(),2);
+});

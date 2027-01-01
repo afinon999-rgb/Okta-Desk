@@ -126,3 +126,13 @@ test('stale message and mention events render current kind while preserving dire
  await edit([]);assert.match((await renderAndroidNotice(DB,device,{...event,kind:'mention'},Date.now())).title,/Новое сообщение/);
  for(const category of ['direct','news'])assert.match((await renderAndroidNotice(DB,device,{...event,category},Date.now())).title,category==='direct'?/Личное сообщение/:/Новость/);
 });
+
+test('182: a rejected worker check can recover without a six-hour wait or extra polls',async t=>{
+  globalThis.location={origin:'https://desk.test'};t.after(()=>delete globalThis.location);
+  let calls=0;
+  const container={},reg={active:{scriptURL:'https://desk.test/sw.js'},async update(){if(++calls===1)throw new TypeError();}};
+  for(const now of [1,2,299999]){refreshNotificationWorker(reg,container,now);await flush();}
+  assert.equal(calls,1);
+  for(const now of [300001,300002,900001]){refreshNotificationWorker(reg,container,now);await flush();}
+  assert.equal(calls,2);
+});
